@@ -47,7 +47,11 @@ curl http://localhost:18080/api/orders             # 200
 Resultado obtenido (2026-12-09): 2 pods `1/1 Running`, Service `NodePort 8080:30109/TCP`, health `UP`, POST `201`, GET `200`.
 Durante el arranque cada pod registra 1–2 `Readiness probe failed ... connection refused`: es esperado, la probe mantiene el pod fuera del Service hasta que Spring Boot responde.
 
-Capturas en `../docs/avance-final/capturas/` (`k8s-*.png`).
+Capturas en `../docs/avance-final/capturas/`:
+
+- `docker-compose-up-y-k8s-endpoints-health-post201-get200.png`: compose arriba con health `UP`; contra Minikube health `200`, POST `201`, GET `200`.
+- `k8s-2-pods-ready-y-service-nodeport.png`: 2 pods `1/1 Running` y Service `NodePort 8080:30109/TCP`.
+- `k8s-port-forward-svc-orders-api.png`: port-forward al Service atendiendo las peticiones.
 
 ## Pendientes / riesgos
 
