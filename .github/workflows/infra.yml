@@ -1,0 +1,118 @@
+name: Infra — Terraform (AWS OIDC)
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'orderflow-starter/infra/**'
+      - 'orderflow-starter/notifications-lambda/**'
+      - '.github/workflows/infra.yml'
+  push:
+    branches: [ main ]
+    paths:
+      - 'orderflow-starter/infra/**'
+      - 'orderflow-starter/notifications-lambda/**'
+      - '.github/workflows/infra.yml'
+  workflow_dispatch:
+
+# Permiso id-token: write obligatorio para solicitar credenciales temporales vía AWS OIDC
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: write
+
+# Evita ejecuciones paralelas que corrompan el estado remoto de Terraform en S3
+concurrency:
+  group: terraform-infra
+  cancel-in-progress: false
+
+env:
+  TF_WORKING_DIR: orderflow-starter/infra
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+jobs:
+  terraform:
+    name: Terraform Plan / Apply
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout del código
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Empaquetar módulo notifications-lambda
+        run: mvn -B -pl notifications-lambda package -DskipTests
+        working-directory: orderflow-starter
+
+      - name: Autenticar con AWS mediante OIDC (sin llaves estáticas)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          role-session-name: github-actions-orderflow-infra
+          role-skip-session-tagging: true
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Diagnóstico de claims OIDC (solo si falla)
+        if: failure()
+        run: |
+          TOKEN=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r '.value')
+          echo "$TOKEN" | cut -d'.' -f2 | tr '_-' '/+' | awk '{ while (length($0) % 4 != 0) $0 = $0 "="; print }' | base64 -d | jq '{iss, aud, sub}'
+
+      - name: Verificar identidad AWS autenticada por OIDC
+        run: aws sts get-caller-identity
+
+      - name: Configurar Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.9.8'
+
+      - name: Detectar archivos Terraform en infra/
+        id: tf_files
+        run: |
+          if ls *.tf 1> /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "No se encontraron archivos .tf en ${{ env.TF_WORKING_DIR }} todavía (pendiente #51)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+        working-directory: ${{ env.TF_WORKING_DIR }}
+
+      - name: Verificar formato de Terraform
+        if: steps.tf_files.outputs.exists == 'true'
+        run: terraform fmt -check -recursive
+        working-directory: ${{ env.TF_WORKING_DIR }}
+
+      - name: Inicializar Terraform (backend remoto S3)
+        if: steps.tf_files.outputs.exists == 'true'
+        run: terraform init -input=false
+        working-directory: ${{ env.TF_WORKING_DIR }}
+
+      - name: Validar configuración de Terraform
+        if: steps.tf_files.outputs.exists == 'true'
+        run: terraform validate -no-color
+        working-directory: ${{ env.TF_WORKING_DIR }}
+
+      - name: Ejecutar Terraform Plan (en Pull Request o disparo manual)
+        if: steps.tf_files.outputs.exists == 'true' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
+        id: plan
+        run: |
+          terraform plan -input=false -no-color -out=tfplan | tee plan_output.txt
+          {
+            echo "## Resultado de Terraform Plan"
+            echo '```terraform'
+            tail -n 60 plan_output.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+        working-directory: ${{ env.TF_WORKING_DIR }}
+
+      - name: Ejecutar Terraform Apply (solo en push a main)
+        if: steps.tf_files.outputs.exists == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: terraform apply -input=false -auto-approve -no-color
+        working-directory: ${{ env.TF_WORKING_DIR }}
