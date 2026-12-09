@@ -1,0 +1,93 @@
+name: Infra — Terraform (AWS OIDC)
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'orderflow-starter/infra/**'
+      - 'orderflow-starter/notifications-lambda/**'
+      - '.github/workflows/infra.yml'
+  push:
+    branches: [ main ]
+    paths:
+      - 'orderflow-starter/infra/**'
+      - 'orderflow-starter/notifications-lambda/**'
+      - '.github/workflows/infra.yml'
+  workflow_dispatch:
+
+# Permiso id-token: write obligatorio para solicitar credenciales temporales vía AWS OIDC
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: write
+
+# Evita ejecuciones paralelas que corrompan el estado remoto de Terraform en S3
+concurrency:
+  group: terraform-infra
+  cancel-in-progress: false
+
+env:
+  TF_WORKING_DIR: orderflow-starter/infra
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+jobs:
+  terraform:
+    name: Terraform Plan / Apply
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout del código
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Empaquetar módulo notifications-lambda
+        run: mvn -B -pl notifications-lambda package -DskipTests
+        working-directory: orderflow-starter
+
+      - name: Autenticar con AWS mediante OIDC (sin llaves estáticas)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          role-session-name: github-actions-orderflow-infra
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Configurar Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.9.8'
+
+      - name: Verificar formato de Terraform
+        run: terraform fmt -check -recursive
+        working-directory: ${{ env.TF_WORKING_DIR }}
+
+      - name: Inicializar Terraform (backend remoto S3)
+        run: terraform init -input=false
+        working-directory: ${{ env.TF_WORKING_DIR }}
+
+      - name: Validar configuración de Terraform
+        run: terraform validate -no-color
+        working-directory: ${{ env.TF_WORKING_DIR }}
+
+      - name: Ejecutar Terraform Plan (en Pull Request o disparo manual)
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        id: plan
+        run: |
+          terraform plan -input=false -no-color -out=tfplan | tee plan_output.txt
+          {
+            echo "## Resultado de Terraform Plan"
+            echo '```terraform'
+            tail -n 60 plan_output.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+        working-directory: ${{ env.TF_WORKING_DIR }}
+
+      - name: Ejecutar Terraform Apply (solo en push a main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: terraform apply -input=false -auto-approve -no-color
+        working-directory: ${{ env.TF_WORKING_DIR }}
