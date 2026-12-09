@@ -22,6 +22,8 @@ El contexto de build es `orderflow-starter/` (Dockerfile y `.dockerignore` viven
 | `readinessProbe` | no existe | `GET /actuator/health:8080`, `initialDelaySeconds: 10`, `periodSeconds: 5`, `timeoutSeconds: 2`, `failureThreshold: 3` | Sin ella el Service manda tráfico al pod en cuanto el contenedor arranca, antes de que Spring Boot escuche. |
 | `livenessProbe` | no existe | `GET /actuator/health:8080`, `initialDelaySeconds: 30`, `periodSeconds: 10` | Reinicia el pod si la app se cuelga. Delay mayor que la readiness para no matar el pod durante el arranque. |
 | `resources` | no existe | requests `250m`/`256Mi`, limits `500m`/`512Mi` | Evita que un pod consuma todo el nodo de Minikube y permite al scheduler ubicar las 2 réplicas. |
+| `automountServiceAccountToken` | no definido (`true`) | `false` | La app no llama a la API de Kubernetes; montar el token solo amplía la superficie de ataque (SonarCloud `kubernetes:S6865`). |
+| `ephemeral-storage` | no existe | request `256Mi`, limit `512Mi` | Evita que logs/archivos temporales llenen el disco del nodo (SonarCloud `kubernetes:S6897`). |
 | Service `type` | no definido (`ClusterIP`) | `NodePort` | `ClusterIP` no es accesible desde fuera del clúster; `NodePort` funciona con `minikube service orders-api`. |
 | Anotación `kompose.cmd` | ruta absoluta local del ejecutable de kompose | `kompose convert -f docker-compose.yml -o k8s/` | No versionar rutas de la máquina de un integrante. |
 | HEALTHCHECK del Dockerfile | Kompose no lo traduce | reemplazado por las probes | Kubernetes ignora el `HEALTHCHECK` de Docker. |
