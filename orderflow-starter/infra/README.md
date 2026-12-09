@@ -7,7 +7,8 @@ Aprovisiona la función AWS Lambda `notifications-lambda` (Java 21) con su rol I
 | `versions.tf` | Versión de Terraform, provider `hashicorp/aws` y backend remoto `s3` |
 | `variables.tf` | Variables tipadas con `description` y `default` (sin secretos) |
 | `main.tf` | Rol IAM + `AWSLambdaBasicExecutionRole`, log group y `aws_lambda_function` |
-| `outputs.tf` | `lambda_function_name`, `lambda_function_arn`, `lambda_invoke_arn`, `cloudwatch_log_group_name` |
+| `monitoring.tf` | Alarma `aws_cloudwatch_metric_alarm` sobre `AWS/Lambda` `Errors` (Sum ≥ 1 en 60 s, datos faltantes = OK) |
+| `outputs.tf` | `lambda_function_name`, `lambda_function_arn`, `lambda_invoke_arn`, `cloudwatch_log_group_name`, `lambda_errors_alarm_name`, `lambda_errors_alarm_arn` |
 
 El JAR se despliega directamente, sin pasarlo a `.zip`: Lambda acepta un `.jar` como paquete. Por eso no se usa el provider `hashicorp/archive`.
 
