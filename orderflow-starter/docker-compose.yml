@@ -1,0 +1,9 @@
+services:
+  orders-api:
+    image: orders-api:1.0.0
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_APPLICATION_NAME: orders-api
+    restart: always
