@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    kompose.cmd: kompose convert -f docker-compose.yml -o k8s/
+    kompose.version: 1.39.0 (f90c0f540)
+  labels:
+    io.kompose.service: orders-api
+  name: orders-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      io.kompose.service: orders-api
+  template:
+    metadata:
+      labels:
+        io.kompose.service: orders-api
+    spec:
+      containers:
+        - env:
+            - name: SPRING_APPLICATION_NAME
+              value: orders-api
+          image: orders-api:1.0.0
+          imagePullPolicy: IfNotPresent
+          name: orders-api
+          ports:
+            - containerPort: 8080
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      restartPolicy: Always
