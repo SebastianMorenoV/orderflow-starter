@@ -6,3 +6,7 @@ target/
 *.tfstate
 *.tfstate.*
 .terraform/
+*.tfvars
+*.zip
+tfplan
+crash.log
