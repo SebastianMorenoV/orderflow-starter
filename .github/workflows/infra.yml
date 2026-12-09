@@ -55,7 +55,15 @@ jobs:
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           role-session-name: github-actions-orderflow-infra
+          role-skip-session-tagging: true
           aws-region: ${{ env.AWS_REGION }}
+
+      - name: Diagnóstico de claims OIDC (solo si falla)
+        if: failure()
+        run: |
+          TOKEN=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r '.value')
+          echo "$TOKEN" | cut -d'.' -f2 | tr '_-' '/+' | awk '{ while (length($0) % 4 != 0) $0 = $0 "="; print }' | base64 -d | jq '{iss, aud, sub}'
 
       - name: Verificar identidad AWS autenticada por OIDC
         run: aws sts get-caller-identity
