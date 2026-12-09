@@ -57,25 +57,42 @@ jobs:
           role-session-name: github-actions-orderflow-infra
           aws-region: ${{ env.AWS_REGION }}
 
+      - name: Verificar identidad AWS autenticada por OIDC
+        run: aws sts get-caller-identity
+
       - name: Configurar Terraform
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: '1.9.8'
 
+      - name: Detectar archivos Terraform en infra/
+        id: tf_files
+        run: |
+          if ls *.tf 1> /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "No se encontraron archivos .tf en ${{ env.TF_WORKING_DIR }} todavía (pendiente #51)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+        working-directory: ${{ env.TF_WORKING_DIR }}
+
       - name: Verificar formato de Terraform
+        if: steps.tf_files.outputs.exists == 'true'
         run: terraform fmt -check -recursive
         working-directory: ${{ env.TF_WORKING_DIR }}
 
       - name: Inicializar Terraform (backend remoto S3)
+        if: steps.tf_files.outputs.exists == 'true'
         run: terraform init -input=false
         working-directory: ${{ env.TF_WORKING_DIR }}
 
       - name: Validar configuración de Terraform
+        if: steps.tf_files.outputs.exists == 'true'
         run: terraform validate -no-color
         working-directory: ${{ env.TF_WORKING_DIR }}
 
       - name: Ejecutar Terraform Plan (en Pull Request o disparo manual)
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        if: steps.tf_files.outputs.exists == 'true' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
         id: plan
         run: |
           terraform plan -input=false -no-color -out=tfplan | tee plan_output.txt
@@ -88,6 +105,6 @@ jobs:
         working-directory: ${{ env.TF_WORKING_DIR }}
 
       - name: Ejecutar Terraform Apply (solo en push a main)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: steps.tf_files.outputs.exists == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: terraform apply -input=false -auto-approve -no-color
         working-directory: ${{ env.TF_WORKING_DIR }}
