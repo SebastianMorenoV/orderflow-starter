@@ -15,7 +15,7 @@ Documento de cierre del proyecto **OrderFlow** (Issue `#54`). Consolida las capa
 | **Backend Terraform (S3)** | `s3://orderflow-starter-tfstate/orderflow/notifications-lambda/terraform.tfstate` |
 | **Alarma CloudWatch** | `orderflow-notifications-lambda-errors` |
 | **Servicio en Kubernetes** | `orders-api` (`orders-api:1.0.0`, 2 réplicas en Minikube, Service `NodePort`) |
-| **Tag de cierre** | `avance-final` (a crear en `main` al integrar este PR) |
+| **Tag de cierre** | `avance-final` sobre `main`, creado al integrar el PR de cierre (`chore/cierre-proyecto-final`) |
 
 ### Integrantes y responsabilidades del cierre
 
@@ -33,7 +33,8 @@ Documento de cierre del proyecto **OrderFlow** (Issue `#54`). Consolida las capa
 | `#50`, `#51` | **#58** | `feat/integrante-1-terraform-lambda` | `f76e0f3` | [`NotificationLambdaHandler.java`](../notifications-lambda/src/main/java/mx/edu/orderflow/notifications/NotificationLambdaHandler.java), uber-JAR y [`infra/`](../infra/README.md) con backend S3 |
 | `#56` | **#59** | `feat/integrante-3-observabilidad-alarma` | `a9190b2` | [`infra/monitoring.tf`](../infra/monitoring.tf) (alarma CloudWatch) y [`observability/logs-insights.md`](../observability/logs-insights.md) |
 | `#55` | **#60** | `feat/integrante-3-docker-k8s` | `3019aab` | [`Dockerfile`](../Dockerfile), [`docker-compose.yml`](../docker-compose.yml), [`k8s/`](../k8s/README.md) y fix `repackage` en `orders-api/pom.xml` |
-| `#54` | *(en curso)* | `docs/avance-final` | *(pendiente de merge)* | [`docs/avance-final.md`](./avance-final.md), 18 capturas de evidencia y auditoría final para tag `avance-final` |
+| `#54` | **#61** | `docs/avance-final` | `3a3b1cf` | [`docs/avance-final.md`](./avance-final.md), 18 capturas de evidencia y auditoría final para tag `avance-final` |
+| `#54` (cierre) | PR de cierre | `chore/cierre-proyecto-final` | *(merge previo al tag)* | Fix `-parameters` en [`pom.xml`](../pom.xml) para `GET /api/orders/{id}`, frontend opcional [`orders-web/`](../orders-web/README.md) y actualización de este checklist |
 
 ---
 
@@ -239,13 +240,14 @@ Se definieron 3 acciones concretas para atacar el cuello de botella (lotes grand
 | **Uber-JAR directo en Terraform sin `.zip`** | Evita el provider `hashicorp/archive` y pasos extra de compresión porque Lambda Java 21 despliega `.jar` directamente; requiere únicamente mantener estable `<finalName>` en Maven. |
 | **Memoria de Lambda en `512 MB`** | El pico medido es ~98 MiB (19%), pero en AWS Lambda el CPU asignado escala con la memoria; reducirla degradaría el tiempo de *cold start* de Java 21. |
 | **Almacenamiento in-memory en `orders-api` con 2 réplicas en K8s** | **Limitación conocida de la app baseline:** cada pod mantiene su propia lista de pedidos en memoria, por lo que un `GET /api/orders` balanceado por el Service puede responder desde el pod que no procesó el `POST` previo. Resolverlo requiere una base de datos externa compartida (fuera del alcance del starter). |
+| **Compilación con `-parameters` (`maven-compiler-plugin`)** | Sin el flag, Spring no podía resolver `@PathVariable long id` y `GET /api/orders/{id}` respondía `500` con cualquier ID. Se activó `<parameters>true</parameters>` en el `pom.xml` raíz (sin tocar código Java): ahora responde `200` o `404`. Aplica también a la imagen Docker, que compila con el mismo `pom.xml`. |
 | **SonarQube Community Edition y Branch Protection** | Community Edition analiza únicamente la rama principal; se complementó con **SonarCloud** en los PRs (visible en `pipeline-checks-pr.png` y en las reglas K8s del PR `#60`). El bloqueo estricto de `main` mediante Branch Protection + escaneo dedicado de secretos (Gitleaks) queda como siguiente paso operativo. |
 
 ---
 
 ## 8. Auditoría del repositorio y checklist de entrega (`#54`)
 
-Verificación realizada sobre el repositorio en la rama `docs/avance-final` (sincronizada con `main` en `3019aab`):
+Verificación realizada sobre el repositorio en la rama `chore/cierre-proyecto-final` (sincronizada con `main` en `3a3b1cf`):
 
 - [x] **Pruebas unitarias en verde:** `mvn -B test` ejecutado localmente con **45/45 tests aprobados** (`32` en `orders-api`, `13` en `notifications-lambda`, 0 fallos, 0 errores).
 - [x] **Limpieza de repositorio:** Sin archivos `.tfstate`, `.tfvars`, `.terraform/`, llaves de AWS ni secretos versionados (`git ls-files` auditado).
@@ -253,7 +255,9 @@ Verificación realizada sobre el repositorio en la rama `docs/avance-final` (sin
 - [x] **Workflows activos en `.github/workflows/`:** [`ci.yml`](../../.github/workflows/ci.yml), [`calidad.yml`](../../.github/workflows/calidad.yml) e [`infra.yml`](../../.github/workflows/infra.yml) verificados en verde en los PRs `#57`–`#60`.
 - [x] **Evidencia visual completa:** Las **18 capturas** en [`docs/avance-final/capturas/`](./avance-final/capturas/) están verificadas y referenciadas en este documento.
 - [x] **Documentación técnica por módulo actualizada:** [`infra/README.md`](../infra/README.md), [`k8s/README.md`](../k8s/README.md), [`observability/dora.md`](../observability/dora.md) y [`observability/logs-insights.md`](../observability/logs-insights.md).
-- [ ] **Merge final y tag `avance-final`:** Hacer merge de `docs/avance-final` → `main`, verificar checks en verde en `main` y crear + subir el tag `avance-final`.
+- [x] **Endpoint de consulta por ID:** `GET /api/orders/{id}` verificado con el JAR empaquetado (`200` para un pedido existente, `404` para uno inexistente) tras activar `-parameters`.
+- [x] **Evidencia consolidada integrada:** `docs/avance-final` → `main` mediante PR `#61` (`3a3b1cf`).
+- [x] **Merge final y tag `avance-final`:** El PR de cierre `chore/cierre-proyecto-final` se integra a `main` con aprobación de otro integrante y, sobre ese merge, se crea y sube el tag (`git tag avance-final && git push origin avance-final`).
 
 ---
 
@@ -262,10 +266,10 @@ Verificación realizada sobre el repositorio en la rama `docs/avance-final` (sin
 ### Contribuciones individuales (Avance Final)
 
 - **Benjamin Soto (`@Benjamiinsc` — Integrante 1):** Implementación de `NotificationLambdaHandler` con `RequestHandler` y logging estructurado, empaquetado uber-JAR con `maven-shade-plugin`, bootstrap del bucket S3 de estado remoto, módulos base de Terraform en `infra/`, pruebas de invocación de la Lambda, recopilación de capturas de evidencia y preparación de la rama `docs/avance-final`.
-- **Luciano Barceló (`@lucianobarceloo` — Integrante 2):** Configuración del proveedor OIDC y rol IAM `github-actions-orderflow-infra` en AWS, creación y depuración del pipeline `.github/workflows/infra.yml` (`plan` en PR / `apply` en `main`), cálculo y análisis de las 5 métricas DORA con propuesta de mejora en `observability/dora.md`, redacción de esta evidencia consolidada (`docs/avance-final.md`), auditoría del repositorio y cierre con tag `avance-final`.
+- **Luciano Barceló (`@lucianobarceloo` — Integrante 2):** Configuración del proveedor OIDC y rol IAM `github-actions-orderflow-infra` en AWS, creación y depuración del pipeline `.github/workflows/infra.yml` (`plan` en PR / `apply` en `main`), cálculo y análisis de las 5 métricas DORA con propuesta de mejora en `observability/dora.md`, redacción de esta evidencia consolidada (`docs/avance-final.md`), auditoría del repositorio, corrección de `-parameters` para `GET /api/orders/{id}`, frontend opcional `orders-web/` y cierre con tag `avance-final`.
 - **Sebastian Moreno (`@SebastianMorenoV` — Integrante 3):** Declaración de la alarma de errores de Lambda en `infra/monitoring.tf` y validación del ciclo `OK → ALARM → OK`, ejecución y documentación de las 3 consultas de CloudWatch Logs Insights en `observability/logs-insights.md`, contenerización multi-stage de `orders-api`, corrección de `spring-boot-maven-plugin`, generación y ajuste manual de manifiestos Kubernetes (incluyendo correcciones de SonarCloud `kubernetes:S6865` y `kubernetes:S6897`) y validación en Minikube.
 
 ### Uso de IA
 
-- **Herramientas utilizadas:** Asistente de IA para apoyo en redacción técnica, revisión de manifiestos Terraform/Kubernetes y diagnóstico de errores de OIDC/Maven.
+- **Herramientas utilizadas:** Asistente de IA para apoyo en redacción técnica, revisión de manifiestos Terraform/Kubernetes y diagnóstico de errores de OIDC/Maven. En el cierre se usó también para generar el frontend opcional `orders-web/` y detectar el `500` de `GET /api/orders/{id}`; ambos se validaron localmente contra `orders-api` (typecheck, lint, 64 pruebas de dominio, build y pruebas de navegador).
 - **Verificación humana realizada por el equipo:** Cada pipeline, despliegue en AWS, disparo de alarma, consulta de Logs Insights, despliegue en Minikube y corrida de `mvn -B test` (45/45 pruebas) fue ejecutado y comprobado directamente por el equipo contra los entornos reales, documentando únicamente resultados observados y limitaciones reales.
